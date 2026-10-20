@@ -1,0 +1,56 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# rails-minify-ab COMMAND...
+#
+# Runs COMMAND (the server, e.g. `bundle exec falcon host config/falcon.rb`).
+# With RAILS_MINIFY_AB set, runs it twice instead, as groups A and B:
+# RAILS_MINIFY_GROUP=A and =B, WEB_CONCURRENCY split in half. Both bind the
+# same port, so the server has to set SO_REUSEPORT (Falcon: an endpoint
+# `.with(reuse_port: true)`); the kernel then spreads connections over both,
+# and the groups see the same traffic. Stops both when told to (TERM, INT)
+# or when either exits.
+
+require "etc"
+
+abort "usage: rails-minify-ab COMMAND..." if ARGV.empty?
+exec(*ARGV) if ENV["RAILS_MINIFY_AB"].to_s.empty?
+
+workers = Integer(ENV.fetch("WEB_CONCURRENCY", Etc.nprocessors))
+half = workers / 2
+abort "rails-minify-ab: WEB_CONCURRENCY=#{workers}, needs at least 2 for two groups" if half.zero?
+
+pids = { "A" => half, "B" => workers - half }.to_h do |group, count|
+  [Process.spawn({ "RAILS_MINIFY_GROUP" => group, "WEB_CONCURRENCY" => count.to_s }, *ARGV), group]
+end
+
+stopping = false
+%w[TERM INT].each do |signal|
+  Signal.trap(signal) do
+    stopping = true
+    pids.each_key { Process.kill(signal, it) rescue nil }
+  end
+end
+
+# The first to exit, then the other: told to stop, exit with their own
+# status (0 for a clean stop); one exited by itself is never a clean stop.
+statuses = {}
+pid, status = Process.wait2
+statuses[pid] = status
+(pids.keys - [pid]).each do |other|
+  Process.kill("TERM", other)
+rescue Errno::ESRCH
+end
+(pids.keys - [pid]).each do |other|
+  statuses[other] = Process.wait2(other).last
+rescue Errno::ECHILD
+end
+
+codes = statuses.values.compact.map { it.exitstatus || 128 + it.termsig.to_i }
+if stopping
+  exit codes.find(&:nonzero?) || 0
+else
+  first = status.exitstatus || 128 + status.termsig.to_i
+  warn "rails-minify-ab: group #{pids[pid]} exited (#{first}), stopped the other"
+  exit first.zero? ? 1 : first
+end

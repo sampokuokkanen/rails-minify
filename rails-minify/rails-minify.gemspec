@@ -17,7 +17,9 @@ Gem::Specification.new do |spec|
     "rubygems_mfa_required" => "true",
   }
   spec.required_ruby_version = ">= 3.4"
-  spec.files = Dir["lib/**/*.rb", "README.md", "CHANGELOG.md", "LICENSE.txt"]
+  spec.files = Dir["lib/**/*.rb", "exe/*", "README.md", "CHANGELOG.md", "LICENSE.txt"]
+  spec.bindir = "exe"
+  spec.executables = ["rails-minify-ab"]
 
   spec.add_dependency "activerecord-minimizer", "~> 0.2"
   spec.add_dependency "activesupport-minimizer", "~> 0.2"

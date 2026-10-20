@@ -27,6 +27,7 @@ end
 #   :omniauth                OmniAuth strategies skip their per-request dup off their paths
 #   :request_host            ActionDispatch::Request#host without a substitution per call
 module RailsMinify
+  autoload :AB, "rails_minify/ab"
   autoload :Doctor, "rails_minify/doctor"
 
   # The JITs already on when this file is required (Bundler.require, before

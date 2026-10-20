@@ -154,6 +154,57 @@ Besides ZJIT after boot, what sped Japan Voyage up was outside this gem: a
 preloading server warming the heap up before it forks, and one query fixed.
 Together, HTML p50/p90/p99 went from 75/131/231 to 45/66/~105 ms.
 
+## A/B in production
+
+How the numbers above were measured, packaged: the server runs twice on one
+port, half the workers each, as groups A and B. The kernel spreads
+connections over both (`SO_REUSEPORT`), so the groups see the same traffic,
+and group B runs with one change. Comparing an hour before with an hour after
+mixes the change up with the traffic; this doesn't.
+
+```ruby
+# config/environments/production.rb: group B's change (any configuration)
+config.rails_minify.ab = ->(config) { config.ar_minimizer.small_records = true }
+```
+
+```ruby
+# config/falcon.rb: both groups bind the port, and count follows WEB_CONCURRENCY
+service ["myapp", ENV["RAILS_MINIFY_GROUP"]].compact.join("-") do
+  include Falcon::Environment::Rack
+  preload "config/preload.rb"
+  count ENV.fetch("WEB_CONCURRENCY", Etc.nprocessors).to_i
+  endpoint do
+    Async::HTTP::Endpoint.parse("http://0.0.0.0:3000")
+      .with(protocol: Async::HTTP::Protocol::HTTP11, reuse_port: true)
+  end
+end
+```
+
+```dockerfile
+CMD ["bundle", "exec", "rails-minify-ab", "falcon", "host", "config/falcon.rb"]
+```
+
+* `rails-minify-ab COMMAND` runs the command as it is. With
+  `RAILS_MINIFY_AB=1` it runs it twice instead, with `RAILS_MINIFY_GROUP=A`
+  and `=B` and `WEB_CONCURRENCY` split in half. It stops both on TERM/INT,
+  exiting 0 for a clean stop, and stops the other when one exits.
+* Each group's log lines get a tag, after the request id (which is added if
+  `config.log_tags` doesn't have it): `[<request id>] [minify:B] ...`.
+* `bin/rails minify:ab:report LOG=file` (or `LOG=-` for stdin) compares the
+  groups: requests and 5xx, latency p50/p90/p99 and mean, view, Active Record
+  and GC time, for all requests, HTML and the busiest actions, with B−A and a
+  95% interval. For example,
+  `bin/kamal app logs --since 60m --skip-timestamps | bin/rails minify:ab:report LOG=-`.
+* `bin/rails minify:ab:memory`, where the server runs
+  (`bin/kamal app exec --reuse 'bin/rails minify:ab:memory'`): RSS, PSS and
+  private memory per process and PSS per group, from `/proc`.
+* `RailsMinify::AB.group` is the process's group (nil outside an A/B run),
+  for changes that aren't configuration.
+
+Tried with Falcon only so far; Puma would need each cluster to bind with
+`SO_REUSEPORT`. An hour shows a large difference; run another before believing a small
+one.
+
 ## Experimental
 
 Each was faster in benchmarks and made no measurable difference in

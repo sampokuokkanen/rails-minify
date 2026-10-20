@@ -6,7 +6,22 @@ module RailsMinify
 
     # After config/environments/*.rb, before any initializer reads the
     # minimizers' options.
-    config.before_initialize { |app| Railtie.apply_enabled(app.config) }
+    config.before_initialize do |app|
+      Railtie.apply_ab(app.config)
+      Railtie.apply_enabled(app.config)
+    end
+
+    # In an A/B run (rails-minify-ab), group B gets config.rails_minify.ab
+    # (called with the app's config) and both groups a log tag, after the
+    # request id, which minify:ab:report reads.
+    def self.apply_ab(config, group: AB.group)
+      return unless group
+
+      config.rails_minify.ab&.call(config) if group == "B"
+      tags = Array(config.log_tags)
+      tags = [:request_id, *tags] unless tags.include?(:request_id)
+      config.log_tags = [*tags, AB.log_tag(group)]
+    end
 
     # `enabled` turns on what made no page slower in production and is worth
     # having for its own sake: strict mode (fewer generated methods, production
@@ -82,6 +97,20 @@ module RailsMinify
             puts title
             result.lines(verbose: verbose).each { puts "  #{it}" }
             puts
+          end
+        end
+
+        namespace :ab do
+          desc "Compare groups A and B in a request log from an A/B run (LOG=file, - for stdin; ACTIONS=10)"
+          task :report do
+            path = ENV.fetch("LOG") { abort "LOG=path/to/log (or LOG=- for stdin)" }
+            lines = path == "-" ? $stdin.each_line : File.foreach(path)
+            RailsMinify::AB::Report.new(lines).report(actions: Integer(ENV.fetch("ACTIONS", "10")))
+          end
+
+          desc "Memory (RSS, PSS) of each A/B group's processes, from /proc; run where the server runs"
+          task :memory do
+            RailsMinify::AB::Memory.report
           end
         end
 
