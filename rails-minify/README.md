@@ -75,6 +75,29 @@ RSS about 25 MB less, the same CPU time per page.
 
 ## Checks
 
+* `bin/rails minify:doctor`: production configuration that costs speed or
+  memory. It only reports, and never fails. Each finding says where it was
+  found, why it matters (with the number from Japan Voyage) and the fix:
+  * a JIT turned on before boot (`RUBY_ZJIT_ENABLE`, `RUBY_YJIT_ENABLE`,
+    `--zjit`/`--yjit` in `RUBYOPT`), or ZJIT/YJIT options without
+    `--zjit-disable`/`--yjit-disable`, which turn it on at startup too;
+  * Falcon with more than one worker and no `preload`, or a
+    `config/preload.rb` it doesn't load; Puma with `workers` and
+    `preload_app! false`;
+  * a Falcon preload script without `Process.warmup`, while async-service
+    (0.25 and earlier) warms the heap up only after forking the workers
+    (socketry/async-service#13);
+  * `WEB_CONCURRENCY` set while `falcon.rb` sets no `count`: Falcon starts
+    one worker per CPU;
+  * Sentry's `breadcrumbs_logger` with `:active_support_logger`.
+
+  Doctor usually runs on your machine rather than the server, so it reads the
+  environment from `config/deploy.yml` (Kamal's `env.clear`), the
+  `Dockerfile`'s `ENV` lines and `bin/docker-entrypoint`'s `export`s as well
+  as its own. Run on Japan Voyage's history, it finds the three problems
+  fixed there: ZJIT turned on in the entrypoint, the preload file Falcon
+  didn't load (and `WEB_CONCURRENCY` it didn't read), and the heap warmed up
+  after the fork.
 * `bin/rails minify:check` (for CI; works whether or not the rest of
   rails-minify is on) fails on:
   * callbacks naming methods that don't exist;
@@ -185,6 +208,8 @@ rubocop-minify's rewrites, all patches): identical HTML, and
 loaded for wall-clock times to mean much.
 
 ## Things found that are app config
+
+`minify:doctor` checks for these.
 
 * sentry-rails' `breadcrumbs_logger = [:active_support_logger]` subscribes to
   every notification (each SQL query, render, instantiation) and takes

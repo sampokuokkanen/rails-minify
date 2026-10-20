@@ -85,6 +85,15 @@ module RailsMinify
           end
         end
 
+        desc "Report production configuration that costs speed or memory (JIT before boot, " \
+             "no preload, heap warmed up after the fork, ...); never fails"
+        task doctor: :environment do
+          app = Rails.application
+          sentry = Sentry.configuration&.breadcrumbs_logger if defined?(Sentry) && Sentry.respond_to?(:initialized?) && Sentry.initialized?
+          RailsMinify::Doctor.new(root: app.root, jit_at_boot: RailsMinify::JIT_AT_BOOT,
+            gems: Gem.loaded_specs.transform_values { it.version.to_s }, sentry_breadcrumbs: sentry).report
+        end
+
         desc "Fail on callback problems (missing targets, chains longer than callback_limit, " \
              "callbacks that save their own record) and an out-of-date manifest"
         task check: :environment do

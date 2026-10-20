@@ -27,6 +27,13 @@ end
 #   :omniauth                OmniAuth strategies skip their per-request dup off their paths
 #   :request_host            ActionDispatch::Request#host without a substitution per call
 module RailsMinify
+  autoload :Doctor, "rails_minify/doctor"
+
+  # The JITs already on when this file is required (Bundler.require, before
+  # Rails configures anything): turned on from the command line or the
+  # environment, so they compile boot too. minify:doctor reports them.
+  JIT_AT_BOOT = %i[yjit zjit].select { |jit| RubyVM.const_defined?(jit.upcase) && RubyVM.const_get(jit.upcase).enabled? }.freeze
+
   module Patches
     autoload :ActionTextPlainText, "rails_minify/patches/action_text_plain_text"
     autoload :OmniAuthPassthrough, "rails_minify/patches/omniauth_passthrough"
