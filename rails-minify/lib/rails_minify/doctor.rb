@@ -19,19 +19,21 @@ module RailsMinify
       def to_s = "#{found}\n   Why: #{why}\n   Fix: #{fix}"
     end
 
-    CHECKS = %i[jit_before_boot jit_options falcon_preload puma_preload heap_warmup worker_count sentry_breadcrumbs].freeze
+    CHECKS = %i[jit_before_boot jit_options falcon_preload puma_preload heap_warmup worker_count sentry_breadcrumbs load_async_executor].freeze
     ENV_KEYS = %w[RUBYOPT RUBY_YJIT_ENABLE RUBY_ZJIT_ENABLE WEB_CONCURRENCY].freeze
 
     # jit_at_boot: the JITs already on when rails-minify was required, before
     # Rails configured anything (RailsMinify.jit_at_boot).
     # gems: name => version of the bundled gems.
     # sentry_breadcrumbs: Sentry's configured breadcrumbs_logger, if Sentry is set up.
-    def initialize(root:, env: ENV, jit_at_boot: [], gems: {}, sentry_breadcrumbs: nil)
+    # async_executor: ActiveRecord.async_query_executor (:global_thread_pool, ...); false when unknown.
+    def initialize(root:, env: ENV, jit_at_boot: [], gems: {}, sentry_breadcrumbs: nil, async_executor: false)
       @root = Pathname(root)
       @env = env
       @jit_at_boot = jit_at_boot
       @gems = gems
       @sentry_breadcrumbs = sentry_breadcrumbs
+      @async_executor = async_executor
     end
 
     def findings = CHECKS.flat_map { Array(send(it)) }
@@ -150,6 +152,17 @@ module RailsMinify
         "it subscribes to every notification (each SQL query, render, instantiation) and reads the clock " \
         "twice per event, whether Sentry is sending anything or not.",
         "use :monotonic_active_support_logger (no clock calls), or drop it if you don't read those breadcrumbs.")
+    end
+
+    def load_async_executor
+      return unless @async_executor.nil?
+
+      file = Dir[@root.join("app/**/*.rb").to_s].sort.find { File.read(it).include?("load_async") } or return
+      Finding.new(:load_async_executor, "#{Pathname(file).relative_path_from(@root)} calls load_async, " \
+        "but config.active_record.async_query_executor isn't set",
+        "without an executor load_async runs the query in the foreground, where it is, as if it weren't there.",
+        "set config.active_record.async_query_executor = :global_thread_pool, and make the database pool " \
+        "big enough for the requests plus global_executor_concurrency (default 4).")
     end
 
     def falcon_path = %w[falcon.rb config/falcon.rb].find { @root.join(it).exist? }

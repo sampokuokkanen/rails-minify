@@ -28,7 +28,9 @@ end
 #   :request_host            ActionDispatch::Request#host without a substitution per call
 module RailsMinify
   autoload :AB, "rails_minify/ab"
+  autoload :AsyncQueries, "rails_minify/async_queries"
   autoload :Doctor, "rails_minify/doctor"
+  autoload :SqlProfile, "rails_minify/sql_profile"
 
   # The JITs already on when this file is required (Bundler.require, before
   # Rails configures anything): turned on from the command line or the

@@ -103,6 +103,6 @@ class DoctorTest < Minitest::Test
     require "rake"
     Rails.application.load_tasks unless Rake::Task.task_defined?("minify:doctor")
     out, = capture_io { Rake::Task["minify:doctor"].execute }
-    assert_match(/\Aminify:doctor: 7 checks/, out)
+    assert_match(/\Aminify:doctor: 8 checks/, out)
   end
 end

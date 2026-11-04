@@ -89,7 +89,9 @@ RSS about 25 MB less, the same CPU time per page.
     (socketry/async-service#13);
   * `WEB_CONCURRENCY` set while `falcon.rb` sets no `count`: Falcon starts
     one worker per CPU;
-  * Sentry's `breadcrumbs_logger` with `:active_support_logger`.
+  * Sentry's `breadcrumbs_logger` with `:active_support_logger`;
+  * `load_async` in `app/` without `config.active_record.async_query_executor`:
+    the query then runs in the foreground, as if `load_async` weren't there.
 
   Doctor usually runs on your machine rather than the server, so it reads the
   environment from `config/deploy.yml` (Kamal's `env.clear`), the
@@ -119,6 +121,83 @@ RSS about 25 MB less, the same CPU time per page.
   config.rails_minify.callback_loops = :warn
   config.rails_minify.allow_callback_loops = ["Trip#recalculate"] # guarded on purpose
   ```
+
+## Where Active Record time goes
+
+```ruby
+# config/environments/production.rb
+config.rails_minify.sql_profile = 0.01 # 1% of requests; true for all
+```
+
+For each sampled request, one log line per distinct query and call site
+(calls, time, rows, the first line in the app that ran it, the SQL with its
+values taken out) and one with the request's totals, SQL time against the
+time spent turning rows into records. `bin/rails minify:sql:report
+LOG=production.log` ranks actions and queries by total time; with
+`EXPLAIN=1` it loads the app and adds each SELECT's SQLite query plan,
+flagging full table scans and sorts without an index:
+
+```
+ 5.   5.2% of SQL time  TravelDestination Pluck  2.30 ms per call, 1.0 calls per request, 7.2 rows per call
+    SELECT "travel_destinations"."id", ... WHERE "travel_destinations"."published" = TRUE AND "travel_destinations"."latitude" BETWEEN ? AND ? ...
+    at app/models/concerns/nearby_venues.rb:39 (SkiResortsController#show 12x, GolfCoursesController#show 12x)
+    plan: SEARCH travel_destinations USING INDEX index_travel_destinations_on_published (published=?)
+```
+
+Many calls per request from one line is an N+1; a query on every page
+(a layout or footer) is worth caching. A sort without an index only matters
+when the query is slow; on a few rows it isn't. Run EXPLAIN against a
+database with production's schema and, ideally, its data: plans depend on
+both.
+
+## Queries load_async could start
+
+A page's queries usually run one after another, each where the view first
+needs it. But a relation the controller leaves unloaded in an instance
+variable already has its SQL fixed when rendering starts, so all of them
+could start at once with `load_async`, in the background, while the view
+renders. This finds them in production traffic:
+
+```ruby
+# config/environments/production.rb
+config.rails_minify.async_queries = 0.01 # 1% of requests; true for all
+```
+
+For each sampled request with such relations, one log line records which
+the view loaded, how long each main query took and how far into rendering
+it was first needed:
+
+```
+[rails-minify] load_async SpotsController#index sql=28.0 @spots=Spot:11.0@2.0 @areas=Area:4.0@14.0 @news=Article:-
+```
+
+`bin/rails minify:async:report LOG=production.log` adds them up per action,
+with the estimated saving:
+
+```
+SpotsController#index  n 2  saving mean 8.0 ms, p90 10.0 ms (foreground SQL mean 26.5 ms)
+  @spots                Spot                 loaded in 100%  query  10.0 ms  first used   1.5 ms into rendering
+  @areas                Area                 loaded in 100%  query   3.5 ms  first used  13.0 ms into rendering
+  @news                 Article              loaded in  50%  query   6.0 ms  first used  20.0 ms into rendering
+```
+
+The fix is `@spots = Spot.where(...).load_async` in the controller. The
+estimate assumes the database answers as fast in parallel; check the change
+with the [A/B](#ab-in-production) before keeping it. `load_async` needs
+`config.active_record.async_query_executor = :global_thread_pool` and a
+database pool big enough for it (`minify:doctor` reports a missing
+executor). Not counted: preloads (`includes`), which still run in the
+foreground when the relation is used; relations the view only counts
+(`size`, `any?`); and association proxies (`@user.posts`). A relation loaded
+in only some requests costs a query nobody reads in the others.
+
+Not for SQLite: the sqlite3 gem (2.10) holds the GVL while a query runs,
+so a query in the background stops the view rendering in the foreground and
+nothing overlaps (a 415 ms query and 136 ms of Ruby: 526 ms in two threads,
+551 ms one after the other). It needs a database the process waits on over
+a socket (PostgreSQL, MySQL).
+
+No production result yet.
 
 ## What paid off in production
 

@@ -59,6 +59,19 @@ module RailsMinify
       end
     end
 
+    # Sampled: which relations the views load that load_async could start
+    # in the controller (RailsMinify::AsyncQueries).
+    initializer "rails_minify.async_queries" do |app|
+      rate = app.config.rails_minify.async_queries
+      AsyncQueries.install!(rate: rate) if rate
+    end
+
+    # Sampled: each query's time, rows and call site (RailsMinify::SqlProfile).
+    initializer "rails_minify.sql_profile" do |app|
+      rate = app.config.rails_minify.sql_profile
+      SqlProfile.install!(rate: rate) if rate
+    end
+
     # ZJIT from after boot, as Rails does for YJIT (config.yjit): the code
     # that only runs while booting (requiring, eager loading, the minimizers'
     # compiling) isn't compiled. Japan Voyage, per process: 24% fewer
@@ -114,13 +127,40 @@ module RailsMinify
           end
         end
 
+        namespace :sql do
+          desc "Queries ranked by total time, from a log with config.rails_minify.sql_profile set " \
+               "(LOG=file, - for stdin; QUERIES=20, ACTIONS=10; EXPLAIN=1 adds SQLite query plans)"
+          task :report do
+            path = ENV.fetch("LOG") { abort "LOG=path/to/log (or LOG=- for stdin)" }
+            explain = nil
+            if ENV["EXPLAIN"] == "1"
+              Rake::Task[:environment].invoke
+              explain = RailsMinify::SqlProfile::Report.sqlite_explainer
+            end
+            lines = path == "-" ? $stdin.each_line : File.foreach(path)
+            RailsMinify::SqlProfile::Report.new(lines).report(queries: Integer(ENV.fetch("QUERIES", "20")),
+              actions: Integer(ENV.fetch("ACTIONS", "10")), explain: explain)
+          end
+        end
+
+        namespace :async do
+          desc "Relations the views load that load_async could start in the controller, from a log with " \
+               "config.rails_minify.async_queries set (LOG=file, - for stdin; ACTIONS=10)"
+          task :report do
+            path = ENV.fetch("LOG") { abort "LOG=path/to/log (or LOG=- for stdin)" }
+            lines = path == "-" ? $stdin.each_line : File.foreach(path)
+            RailsMinify::AsyncQueries::Report.new(lines).report(actions: Integer(ENV.fetch("ACTIONS", "10")))
+          end
+        end
+
         desc "Report production configuration that costs speed or memory (JIT before boot, " \
              "no preload, heap warmed up after the fork, ...); never fails"
         task doctor: :environment do
           app = Rails.application
           sentry = Sentry.configuration&.breadcrumbs_logger if defined?(Sentry) && Sentry.respond_to?(:initialized?) && Sentry.initialized?
           RailsMinify::Doctor.new(root: app.root, jit_at_boot: RailsMinify::JIT_AT_BOOT,
-            gems: Gem.loaded_specs.transform_values { it.version.to_s }, sentry_breadcrumbs: sentry).report
+            gems: Gem.loaded_specs.transform_values { it.version.to_s }, sentry_breadcrumbs: sentry,
+            async_executor: (ActiveRecord.async_query_executor if defined?(ActiveRecord))).report
         end
 
         desc "Fail on callback problems (missing targets, chains longer than callback_limit, " \
