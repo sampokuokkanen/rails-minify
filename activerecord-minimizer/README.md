@@ -56,14 +56,6 @@ first call to one generates it on that model.
 Turn `slim` on in development and tests as well as production: the
 errors then show up while you work and in CI. Slim follows code reloads.
 
-## Enums
-
-`config.ar_minimizer.enums = true` replaces the closures Rails defines for
-enum predicates and bang methods, which build and intern the
-`<name>_for_database` symbol on every call, with ordinary methods carrying
-the enum's values: `def published? = public_send(:status_for_database) == 1`.
-1.3–1.6× faster predicates; non-finite float values keep Rails' closures.
-
 ## Experimental
 
 Each is off unless set. They are faster per call in benchmarks, but made no
@@ -105,7 +97,7 @@ Where it compiles:
   `app/` and `lib/` in place instead, like explode_sqlite. Production only (or
   `FORCE=1`); `DRY_RUN=1` previews.
 
-All three read the **manifest** (strict mode and enums don't need one), `config/ar_minimizer.json`, written by
+All three read the **manifest** (strict mode doesn't need one), `config/ar_minimizer.json`, written by
 `bin/rails ar_minimizer:manifest`: per model its columns and their query kind,
 the attribute method patterns, hand-written methods, superclass, app modules,
 associations, scopes, and names it defines another way (an enum predicate
@@ -154,7 +146,6 @@ without, the same traffic for an hour, October 2026):
 | part | result |
 |---|---|
 | strict mode | no call to a removed method; the same latency and memory |
-| enums | the same median latency; no change in allocations on these pages |
 | small records | no difference: tens of records per request |
 | compiling in views | no faster, ~22 MB more per worker |
 | compiling at load time | ~12% more CPU per request, not reproduced locally; measured before the app was preloaded, so worth measuring again |

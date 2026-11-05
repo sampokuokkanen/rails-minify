@@ -10,7 +10,6 @@ module ArMinimizer
     #   config.ar_minimizer.strict = false    # ... and generate the rest when first called, instead of removing them
     #   config.ar_minimizer.load_time = true  # compile app/ and lib/ as they load (needs the manifest)
     #   config.ar_minimizer.views = true      # compile templates as ActionView loads them
-    #   config.ar_minimizer.enums = true      # enum predicates/bang methods as plain methods
     #   config.ar_minimizer.small_records = true  # no Hashes for records that never fill them
     #   config.ar_minimizer.guards = true     # also compile calls on receivers of unknown class, behind a class check
     #
@@ -30,7 +29,6 @@ module ArMinimizer
       manifest = -> { ArMinimizer::Manifest.parse(manifest_json) } if manifest_json
 
       ActiveSupport.on_load(:active_record) do
-        ArMinimizer::Enums.install! if options.enums
         ArMinimizer::SmallRecords.install! if options.small_records
         ArMinimizer::Slim.enable!(keep_methods: keep_methods, strict: options.strict != false) if options.slim
         ArMinimizer::Profile.start!(ENV["AR_MINIMIZER_PROFILE"]) if ENV["AR_MINIMIZER_PROFILE"]

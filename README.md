@@ -1,12 +1,12 @@
 # rails-minify
 
-Fewer generated Active Record methods, ZJIT turned on after boot, and checks
-for callback problems, for Rails apps. One repository, one folder per gem:
+Fewer generated Active Record methods, production profiling and
+configuration checks, and checks for callback problems, for Rails apps. One repository, one folder per gem:
 
 | gem | what it does |
 |---|---|
-| [rails-minify](rails-minify) | One switch for strict mode, enums and ZJIT after boot; `minify:check` for callback problems. Experimental patches for parts of Rails and common gems that redo work on every request. Start here. |
-| [activerecord-minimizer](activerecord-minimizer) | Only readers and writers per column (strict mode removes the other 19 attribute methods), enum methods without closures. Experimental: call sites compiled to what the removed methods stood for, smaller records. |
+| [rails-minify](rails-minify) | Strict mode through activerecord-minimizer; `minify:check` for callback problems, `minify:doctor` for production configuration, SQL profiling from production traffic. Experimental patches for parts of Rails and common gems that redo work on every request. Start here. |
+| [activerecord-minimizer](activerecord-minimizer) | Only readers and writers per column (strict mode removes the other 19 attribute methods). Experimental: call sites compiled to what the removed methods stood for, smaller records. |
 | [activesupport-minimizer](activesupport-minimizer) | Callback checks: missing targets, long chains, callbacks that save their own record. Experimental: callback chains as one generated method per chain. |
 | [actionpack-minimizer](actionpack-minimizer) | Optional and experimental: route helpers as string interpolation; `render` and `link_to` in templates without their option-hash machinery. |
 | [rubocop-minify](rubocop-minify) | RuboCop cop and ERB fixer that rewrite calls to the methods strict mode removes. |
@@ -21,8 +21,8 @@ numbers.
 gem "rails-minify"
 gem "rubocop-minify", require: false, group: :development
 
-# config/environments/production.rb
-config.rails_minify.enabled = true
+# config/application.rb (every environment, so CI catches calls to removed methods)
+config.ar_minimizer.slim = true
 ```
 
 Ruby 3.4+, Rails 8.0, 8.1 and main. MIT licensed.

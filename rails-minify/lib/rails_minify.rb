@@ -9,15 +9,11 @@ rescue LoadError => e
   raise unless e.path == "ap_minimizer"
 end
 
-# One switch:
+# Strict mode, in every environment, so a call to a removed method fails in CI:
 #
-#   # config/environments/production.rb
-#   config.rails_minify.enabled = true
+#   config.ar_minimizer.slim = true   # only readers and writers per column
 #
-# turns on, unless set otherwise on their own:
-#   config.ar_minimizer.slim   strict mode: only readers and writers per column
-#   config.ar_minimizer.enums  enum predicates/bang methods as plain methods
-#   config.rails_minify.zjit   ZJIT after boot
+# ZJIT after boot is Rails' own config.zjit (Rails main).
 #
 # Experimental, each off unless set: the other minimizer options
 # (ar_minimizer.views, .load_time, .small_records, as_minimizer.unroll_callbacks,

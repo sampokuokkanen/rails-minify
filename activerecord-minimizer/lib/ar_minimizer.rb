@@ -25,7 +25,6 @@ module ArMinimizer
   autoload :Views, "ar_minimizer/views"
   autoload :Profile, "ar_minimizer/profile"
   autoload :Manifest, "ar_minimizer/manifest"
-  autoload :Enums, "ar_minimizer/enums"
   autoload :Census, "ar_minimizer/census"
   autoload :SmallRecords, "ar_minimizer/small_records"
   autoload :Loader, "ar_minimizer/loader"

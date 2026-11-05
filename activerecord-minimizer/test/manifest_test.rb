@@ -47,7 +47,7 @@ class CensusTest < Minitest::Test
       FileUtils.mkdir_p("#{root}/config")
       File.write("#{root}/config/ar_minimizer.json", ArMinimizer::Manifest.dump(ArMinimizer::Index.from_models([User, Post])))
       assert_equal "up to date", ArMinimizer::Census.report(root: root, models: [User, Post]).manifest
-      assert_equal 5, result.lines.size
+      assert_equal 4, result.lines.size
     end
   end
 end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-11-05)
+
+- Requires activerecord-minimizer 0.3.
+- Removed `config.rails_minify.enabled` and `config.rails_minify.zjit`. ZJIT after boot is in Rails main as `config.zjit = true` (rails/rails#59183); with enums gone too (activerecord-minimizer removed them: no measured gain in production, and they no longer worked on Rails main), `enabled` only turned on strict mode, so set `config.ar_minimizer.slim = true` instead. Setting either removed option prints a warning saying what to set.
+- `minify:doctor` suggests Rails' `config.zjit = true` for a ZJIT turned on before boot.
+
 ## 0.3.0 (2026-11-04)
 
 - `config.rails_minify.sql_profile = 0.01` samples requests and logs each distinct query and call site with its calls, time and rows, plus the request's SQL and instantiation time; `bin/rails minify:sql:report LOG=...` ranks actions and queries by total time, and with `EXPLAIN=1` adds SQLite query plans and flags full table scans and sorts without an index.

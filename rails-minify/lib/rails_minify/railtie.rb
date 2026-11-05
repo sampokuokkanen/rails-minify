@@ -8,7 +8,7 @@ module RailsMinify
     # minimizers' options.
     config.before_initialize do |app|
       Railtie.apply_ab(app.config)
-      Railtie.apply_enabled(app.config)
+      Railtie.warn_removed(app.config)
     end
 
     # In an A/B run (rails-minify-ab), group B gets config.rails_minify.ab
@@ -23,20 +23,16 @@ module RailsMinify
       config.log_tags = [*tags, AB.log_tag(group)]
     end
 
-    # `enabled` turns on what made no page slower in production and is worth
-    # having for its own sake: strict mode (fewer generated methods, production
-    # runs what the tests run), enums and ZJIT after boot. Everything else stays
-    # off unless set on its own. ZJIT, like Rails' config.yjit default, not in
-    # development and test, and only from Ruby 4.1: 4.0's ZJIT isn't meant for
-    # production yet.
-    def self.apply_enabled(config, env: Rails.env, ruby: RUBY_VERSION)
-      options = config.rails_minify
-      return unless options.enabled
+    REMOVED = {
+      enabled: "set config.ar_minimizer.slim = true for strict mode, and Rails' config.zjit = true for ZJIT",
+      zjit: "use Rails' config.zjit = true (Rails main), which turns ZJIT on after boot the same way",
+    }.freeze
 
-      ar = config.ar_minimizer
-      ar.slim = true if ar.slim.nil?
-      ar.enums = true if ar.enums.nil?
-      options.zjit = !env.local? && Gem::Version.new(ruby) >= Gem::Version.new("4.1") if options.zjit.nil?
+    # Options earlier versions read; setting one now would quietly do nothing.
+    def self.warn_removed(config, out: $stderr)
+      REMOVED.each do |name, instead|
+        out.puts "rails-minify: config.rails_minify.#{name} was removed; #{instead}." unless config.rails_minify[name].nil?
+      end
     end
 
     PATCHES = {
@@ -70,18 +66,6 @@ module RailsMinify
     initializer "rails_minify.sql_profile" do |app|
       rate = app.config.rails_minify.sql_profile
       SqlProfile.install!(rate: rate) if rate
-    end
-
-    # ZJIT from after boot, as Rails does for YJIT (config.yjit): the code
-    # that only runs while booting (requiring, eager loading, the minimizers'
-    # compiling) isn't compiled. Japan Voyage, per process: 24% fewer
-    # compiled methods, 18 MB less JIT memory, the same speed.
-    initializer "rails_minify.zjit" do |app|
-      config.after_initialize do
-        next unless app.config.rails_minify.zjit && defined?(RubyVM::ZJIT.enable) && !RubyVM::ZJIT.enabled?
-
-        RubyVM::ZJIT.enable
-      end
     end
 
     rake_tasks do

@@ -17,7 +17,7 @@ Gem::Specification.new do |spec|
     ActiveModel's method_missing.
   DESC
   spec.license = "MIT"
-  spec.description = "Generates only the reader and writer per Active Record column (strict mode removes the other 19 attribute methods), compiles call sites to the calls those methods stood for, turns enum closures into plain methods and stops records allocating Hashes they never fill."
+  spec.description = "Generates only the reader and writer per Active Record column (strict mode removes the other 19 attribute methods), compiles call sites to the calls those methods stood for and stops records allocating Hashes they never fill."
   spec.homepage = "https://github.com/sampokuokkanen/rails-minify/tree/main/activerecord-minimizer"
   spec.metadata = {
     "source_code_uri" => "https://github.com/sampokuokkanen/rails-minify/tree/main/activerecord-minimizer",

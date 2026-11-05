@@ -45,7 +45,7 @@ class DoctorTest < Minitest::Test
     assert_includes finding.found, "--yjit (Dockerfile)"
     assert_includes finding.found, "ZJIT was already on when Rails loaded"
     refute_includes finding.found, "RUBY_YJIT_ENABLE"
-    assert_includes finding.fix, "config.rails_minify.zjit = true"
+    assert_includes finding.fix, "config.zjit = true"
   end
 
   def test_jit_exported_in_the_entrypoint

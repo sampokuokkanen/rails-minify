@@ -1,37 +1,20 @@
 # rails-minify
 
-Fewer generated Active Record methods, ZJIT turned on after boot, and checks
-for callback problems.
+Fewer generated Active Record methods, production profiling and
+configuration checks, and checks for callback problems.
 
 ```ruby
 # Gemfile
 gem "rails-minify"
 
-# config/environments/production.rb
-config.rails_minify.enabled = true
+# config/application.rb
+config.ar_minimizer.slim = true # strict mode
 ```
 
-`enabled` turns on what held up in production on a real app:
-
-* strict mode (`config.ar_minimizer.slim`): only readers and writers per column;
-* enum predicates and bang methods as plain methods (`config.ar_minimizer.enums`);
-* ZJIT after boot (`config.rails_minify.zjit`), in production on Ruby 4.1+.
-
-Each can still be set on its own (`config.ar_minimizer.enums = false`).
-Everything else is [experimental](#experimental) and off unless you set it.
-Ruby 3.4+, Rails 8.0, 8.1 and main.
-
-Turn it on in tests too, so a call to a method strict mode removed fails in CI
-rather than in production. In development, strict mode alone is enough: the
-same errors show up while you work.
-
-```ruby
-# config/environments/test.rb
-config.rails_minify.enabled = true
-
-# config/environments/development.rb
-config.ar_minimizer.slim = true # strict mode, without the rest
-```
+Set strict mode in every environment, so a call to a method it removed fails
+while you work and in CI rather than in production. Everything else is
+[experimental](#experimental) and off unless you set it. Ruby 3.4+, Rails 8.0,
+8.1 and main.
 
 ## Strict mode
 
@@ -54,20 +37,16 @@ instead, generated the first time each is called.
 
 ## ZJIT after boot
 
-```ruby
-config.rails_minify.zjit = true # instead of RUBY_ZJIT_ENABLE=1 / --zjit
-```
-
-`enabled` sets it in production on Ruby 4.1 and later; on 4.0, ZJIT isn't
-meant for production yet, so set it yourself if you want it there. ZJIT
-options still go in `RUBYOPT`, after `--zjit-disable` so they don't turn it
-on at startup: `RUBYOPT="--zjit-disable --zjit-call-threshold=2"`.
-
-`RUBY_ZJIT_ENABLE=1` turns ZJIT on before anything loads, so it also compiles
-what runs only while booting: RubyGems, requiring and eager loading, and the
-minimizers' own compiling. Rails turns YJIT on after boot (`config.yjit`) for
-this reason, but has no such setting for ZJIT; this is that one. It works on
-its own, without the rest of rails-minify.
+Rails main has this now: `config.zjit = true`
+([rails/rails#59183](https://github.com/rails/rails/pull/59183)), the ZJIT
+counterpart of `config.yjit`, so rails-minify no longer has its own setting.
+Use it instead of `RUBY_ZJIT_ENABLE=1` or `--zjit`, which turn ZJIT on before
+anything loads, so it also compiles what runs only while booting: RubyGems,
+requiring and eager loading. ZJIT options still go in `RUBYOPT`, after
+`--zjit-disable` so they don't turn it on at startup:
+`RUBYOPT="--zjit-disable --zjit-call-threshold=2"`. Use Ruby 4.1 or later;
+4.0's ZJIT isn't meant for production. `minify:doctor` reports a JIT turned on
+before boot.
 
 On Japan Voyage, per process after the same 132 pages: 12,612 → 9,557
 compiled methods, JIT code 45.9 → 35.3 MB, ZJIT memory 82.9 → 64.6 MB,
@@ -208,8 +187,8 @@ without it, under the same traffic (about 5,000 requests per half):
 
 | part | in production | in 0.2.0 |
 |---|---|---|
-| ZJIT after boot | HTML p50/p90/p99 75/131/231 → 70/126/208 ms, ~25 MB less per worker (an hour before against an hour after) | on with `enabled` (production, Ruby 4.1+) |
-| enums | the same medians; that hour's lower mean and p99 came from a few slow requests, as it changes no allocations on these pages | on with `enabled`: harmless, no measured gain |
+| ZJIT after boot | HTML p50/p90/p99 75/131/231 → 70/126/208 ms, ~25 MB less per worker (an hour before against an hour after) | on with `enabled` (production, Ruby 4.1+); now Rails' `config.zjit` |
+| enums | the same medians; that hour's lower mean and p99 came from a few slow requests, as it changes no allocations on these pages | on with `enabled`; removed since (no measured gain, and it broke on Rails main) |
 | strict | the same latency and memory; no calls to a removed method | on with `enabled`, so production runs what the tests run |
 | small records | no difference (tens of records per request) | experimental |
 | route helpers | no difference in view time | experimental |
@@ -219,8 +198,8 @@ without it, under the same traffic (about 5,000 requests per half):
 | callbacks | no faster, ~20 MB more per worker | experimental |
 | patches | no difference (view time 25.3 vs 26.8 ms) | experimental |
 
-ZJIT after boot is the one part with a clear effect. What `enabled` turns on
-is what Japan Voyage runs.
+ZJIT after boot is the one part with a clear effect, and it is in Rails now.
+Japan Voyage runs strict mode and Rails' `config.zjit`.
 
 What the benchmarks speed up is per call: a method call, a Hash, a helper.
 A page there spends ~30 ms in Active Record and ~30 ms in views, and those

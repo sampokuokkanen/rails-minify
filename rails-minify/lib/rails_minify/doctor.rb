@@ -75,7 +75,7 @@ module RailsMinify
 
       Finding.new(:jit_before_boot, "JIT turned on before boot: #{found.join(", ")}", WHY_BOOT,
         "drop it and turn the JIT on after boot: config.yjit = true for YJIT, " \
-        "config.rails_minify.zjit = true for ZJIT.")
+        "config.zjit = true for ZJIT (Rails main).")
     end
 
     def jit_options
