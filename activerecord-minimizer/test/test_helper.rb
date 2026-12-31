@@ -36,21 +36,12 @@ class User < ActiveRecord::Base
   alias_attribute :title, :name
   has_many :posts
 
-  # Hand-written, calls the generated method: must keep working, must not be compiled.
+  # Hand-written, calls the generated method: must keep working.
   def age_changed? = super || false
-
-  def summary = [name?, self.active?, saved_change_to_name?, title_changed?]
 end
 
 class Post < ActiveRecord::Base
   belongs_to :user, optional: true
-end
-
-# Not a model, but answers name? too: compiled call sites must still reach it.
-class Poro
-  def name? = :poro
-  def name_changed? = :poro
-  def saved_change_to_name?(**) = :poro
 end
 
 module SlimHelpers
@@ -71,9 +62,6 @@ module SlimHelpers
   end
 
   def index = ArMinimizer::Index.from_models([User, Post])
-
-  # With guards: these tests are about the guarded form.
-  def rewrite(source, path: "x.rb") = ArMinimizer::Rewriter.new(index: index, path: path, guards: true).rewrite(source)
 end
 
 class Minitest::Test

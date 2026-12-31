@@ -6,18 +6,9 @@ Gem::Specification.new do |spec|
   spec.name = "activerecord-minimizer"
   spec.version = ArMinimizer::VERSION
   spec.authors = ["Sampo Kuokkanen"]
-  spec.summary = "Stop generating ~20 attribute methods per column; compile the call sites instead"
-  spec.description = <<~DESC
-    ActiveRecord generates a reader, a writer and about twenty helper methods
-    (name?, name_changed?, saved_change_to_name?, name_before_type_cast, ...)
-    for every column of every model. activerecord-minimizer generates only the
-    readers and writers, and at deploy time rewrites static call sites of the
-    rest into the proxy ActiveRecord would call anyway (name? -> attribute?("name")).
-    Calls it can't see (send, views, callback symbols) keep working through
-    ActiveModel's method_missing.
-  DESC
+  spec.summary = "Only a reader and a writer per Active Record column, instead of ~20 methods"
   spec.license = "MIT"
-  spec.description = "Generates only the reader and writer per Active Record column (strict mode removes the other 19 attribute methods), compiles call sites to the calls those methods stood for and stops records allocating Hashes they never fill."
+  spec.description = "Generates only the reader and writer per Active Record column. Strict mode removes the other 19 attribute methods and names the replacement when one is called; otherwise each is generated the first time it is called."
   spec.homepage = "https://github.com/sampokuokkanen/rails-minify/tree/main/activerecord-minimizer"
   spec.metadata = {
     "source_code_uri" => "https://github.com/sampokuokkanen/rails-minify/tree/main/activerecord-minimizer",
@@ -29,6 +20,4 @@ Gem::Specification.new do |spec|
   spec.files = Dir["lib/**/*.rb", "README.md", "CHANGELOG.md", "LICENSE.txt"]
 
   spec.add_dependency "activerecord", ">= 8.0", "< 8.3"
-  spec.add_dependency "prism", ">= 1.2"
-  spec.add_dependency "require-hooks", ">= 0.4" # Loader only
 end

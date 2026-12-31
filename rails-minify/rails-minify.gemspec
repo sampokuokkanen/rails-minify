@@ -8,7 +8,7 @@ Gem::Specification.new do |spec|
   spec.authors = ["Sampo Kuokkanen"]
   spec.summary = "Strict Active Record attribute methods, production profiling, and checks for callback problems"
   spec.license = "MIT"
-  spec.description = "Active Record strict mode (only readers and writers per column), minify:check for callback problems, minify:doctor for production configuration that costs speed or memory, and SQL profiling from production traffic. Experimental: patches for parts of Rails and common gems that redo work on every request, and the other minimizer parts."
+  spec.description = "Active Record strict mode (only readers and writers per column), minify:check for callback problems, minify:doctor for production configuration that costs speed or memory, and SQL profiling from production traffic."
   spec.homepage = "https://github.com/sampokuokkanen/rails-minify/tree/main/rails-minify"
   spec.metadata = {
     "source_code_uri" => "https://github.com/sampokuokkanen/rails-minify/tree/main/rails-minify",
@@ -21,6 +21,6 @@ Gem::Specification.new do |spec|
   spec.bindir = "exe"
   spec.executables = ["rails-minify-ab"]
 
-  spec.add_dependency "activerecord-minimizer", "~> 0.3"
-  spec.add_dependency "activesupport-minimizer", "~> 0.2"
+  spec.add_dependency "activerecord-minimizer", "~> 0.4"
+  spec.add_dependency "activesupport-minimizer", "~> 0.3"
 end

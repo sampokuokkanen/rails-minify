@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
+require "active_record"
+
 module ArMinimizer
-  # Prepended to ActiveRecord::Base's singleton class. Skips generating the
+  # Prepended to ActiveRecord::Base's singleton class as Active Record loads (see
+  # ar_minimizer.rb), and does nothing until enabled. Skips generating the
   # attribute methods whose proxy is not in +keep+ (by default everything but
   # readers and writers).
   #
@@ -86,14 +89,13 @@ module ArMinimizer
         @strict = strict
         @lazy = lazy && !strict
         @enabled = true
-        ActiveRecord::Base.singleton_class.prepend(self) unless ActiveRecord::Base.singleton_class < self
-        ActiveRecord::Base.prepend(Record) unless ActiveRecord::Base < Record
         reset_models
       end
 
       def disable!
         @enabled = false
         @strict = false
+        @keep = nil
         reset_models
       end
 
@@ -107,9 +109,9 @@ module ArMinimizer
 
       def skip?(model, pattern, attr_name, name)
         return false unless enabled?
-        return false if Thread.current[:ar_minimizer_generating] == name
         return false if keep.include?(pattern.proxy_target)
-        return false if keep_methods.include?(name) || keep_methods.include?("#{model.name}##{name}")
+        return false if Thread.current[:ar_minimizer_generating] == name
+        return false if !keep_methods.empty? && (keep_methods.include?(name) || keep_methods.include?("#{model.name}##{name}"))
         return false if FRAMEWORK_KEEP[model.name]&.include?(name)
 
         !framework_calls?(model, pattern.proxy_target, attr_name.to_s)
@@ -202,8 +204,8 @@ module ArMinimizer
       # the generated method to exist.
       return super if method_defined?(name) || private_method_defined?(name)
 
-      # Still raise DangerousAttributeError where ActiveRecord would.
-      instance_method_already_implemented?(name) unless override
+      # (A name ActiveRecord calls dangerous is one its Base defines, so super
+      # above raised for it.)
       nil
     end
 
@@ -214,6 +216,8 @@ module ArMinimizer
       # attribute_changed?("name"). Rails aliases id_value to id on every model.
       def attribute_missing(match, ...)
         return super unless Slim.enabled?
+
+        Profile.count(self.class, match.proxy_target.sub("attribute", match.attr_name)) if Profile.tally
 
         # The name comes from a regex match, a new String each time, and the
         # record's attribute set keeps whatever String it gets as a key. Pass

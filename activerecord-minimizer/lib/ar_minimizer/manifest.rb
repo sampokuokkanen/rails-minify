@@ -4,8 +4,8 @@ require "json"
 require "digest"
 
 module ArMinimizer
-  # The Index as a file, so source can be compiled where no model is loaded
-  # yet (Loader, while Ruby requires each file) or no database is around.
+  # The Index as a file, so rubocop-minify can rewrite calls without loading
+  # the app or having its database.
   # It stores what the index is computed from (each model's columns, patterns
   # and hand-written methods), one model per line. Generate it like
   # db/schema.rb and commit it:
@@ -28,8 +28,7 @@ module ArMinimizer
           JSON.generate({ "name" => m.name, "patterns" => pattern_sets.index(m.patterns), "primary_key" => m.primary_key,
                           # sorted: column order differs between a migrated database and one loaded from schema.rb
                           "attributes" => m.attributes.sort.to_h, "hand_written" => m.hand_written,
-                          "superclass" => m.superclass, "modules" => m.modules,
-                          "associations" => m.associations, "scopes" => m.scopes, **({ "shadows" => m.shadows } if m.shadows.any?) })
+                          "superclass" => m.superclass, "modules" => m.modules, **({ "shadows" => m.shadows } if m.shadows.any?) })
         end.sort
         <<~JSON
           {"format": #{FORMAT}, "ar_minimizer": #{VERSION.to_json}, "keep": #{keep.map(&:to_s).sort.to_json},
@@ -47,16 +46,21 @@ module ArMinimizer
         models = data["models"].map do |m|
           Index::Model.new(name: m["name"], attributes: m["attributes"].transform_values { it&.to_sym }, primary_key: m["primary_key"],
             patterns: data["patterns"].fetch(m["patterns"]), hand_written: m["hand_written"],
-            superclass: m["superclass"], modules: m["modules"] || [],
-            associations: m["associations"] || {}, scopes: m["scopes"] || [], shadows: m["shadows"] || [])
+            superclass: m["superclass"], modules: m["modules"] || [], shadows: m["shadows"] || [])
         end
         Index.new(models, keep: data["keep"])
       end
 
       def load(path) = parse(File.read(path))
 
-      # Changes whenever the compiled output could: the models and this gem's
-      # version (both in the dump). Of a dump or a manifest file's contents.
+      # "up to date" or "out of date" (with what to run), or nil without a manifest.
+      def state(path, index = Index.from_models)
+        return unless File.exist?(path)
+
+        File.read(path) == dump(index) ? "up to date" : "out of date: run bin/rails ar_minimizer:manifest"
+      end
+
+      # Of a dump or a manifest file's contents: the models and this gem's version.
       def digest(index_or_json)
         Digest::SHA256.hexdigest(index_or_json.is_a?(String) ? index_or_json : dump(index_or_json))[0, 16]
       end

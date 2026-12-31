@@ -26,32 +26,13 @@ module RailsMinify
     REMOVED = {
       enabled: "set config.ar_minimizer.slim = true for strict mode, and Rails' config.zjit = true for ZJIT",
       zjit: "use Rails' config.zjit = true (Rails main), which turns ZJIT on after boot the same way",
+      patches: "they made nothing faster in production; delete the setting",
     }.freeze
 
     # Options earlier versions read; setting one now would quietly do nothing.
     def self.warn_removed(config, out: $stderr)
       REMOVED.each do |name, instead|
-        out.puts "rails-minify: config.rails_minify.#{name} was removed; #{instead}." unless config.rails_minify[name].nil?
-      end
-    end
-
-    PATCHES = {
-      action_text_plain_text: ["ActionText::Content", :action_text_content, -> { Patches::ActionTextPlainText.install! }],
-      omniauth: ["OmniAuth::Strategy", nil, -> { Patches::OmniAuthPassthrough.install! }],
-      request_host: ["ActionDispatch::Request", nil, -> { Patches::RequestHost.install! }],
-    }.freeze
-
-    initializer "rails_minify.patches" do |app|
-      patches = app.config.rails_minify.patches
-      next unless patches
-
-      (patches == true ? PATCHES.keys : Array(patches)).each do |name|
-        constant, hook, install = PATCHES.fetch(name.to_sym)
-        if hook
-          ActiveSupport.on_load(hook) { install.call }
-        else
-          config.after_initialize { install.call if Object.const_defined?(constant) }
-        end
+        out.puts "rails-minify: config.rails_minify.#{name} was removed; #{instead}." unless [nil, []].include?(config.rails_minify[name])
       end
     end
 
@@ -76,25 +57,6 @@ module RailsMinify
           # Routes define methods too (Devise's authenticate_user!); Rails 8 loads them lazily.
           app.respond_to?(:reload_routes_unless_loaded) ? app.reload_routes_unless_loaded : app.reload_routes!
           app
-        end
-
-        desc "How much of the app runs compiled, and why the rest doesn't (VERBOSE=1 for every item)"
-        task census: :environment do
-          app = prepare.call
-          verbose = ENV["VERBOSE"] == "1"
-          routed = AsMinimizer::Check.routed_actions(app.routes)
-          sections = {
-            "Active Record (activerecord-minimizer)" => ArMinimizer::Census.report(root: app.root),
-            "Callbacks (activesupport-minimizer)" => AsMinimizer::Census.report(routed: routed),
-          }
-          if defined?(ApMinimizer::Census)
-            sections["Routes and views (actionpack-minimizer)"] = ApMinimizer::Census.report(app.routes, app.paths["app/views"].existent)
-          end
-          sections.each do |title, result|
-            puts title
-            result.lines(verbose: verbose).each { puts "  #{it}" }
-            puts
-          end
         end
 
         namespace :ab do
@@ -174,8 +136,7 @@ module RailsMinify
           report.("callbacks saving their own record",
             AsMinimizer::Check.callback_loops(root: app.root.to_s, allow: Array(options.allow_callback_loops)), (options.callback_loops || :fail).to_sym)
 
-          if defined?(ArMinimizer::Census) && app.root.join("config/ar_minimizer.json").exist?
-            manifest = ArMinimizer::Census.manifest_state(app.root, ArMinimizer::Index.from_models)
+          if (manifest = ArMinimizer::Manifest.state(app.root.join("config/ar_minimizer.json")))
             puts "manifest: #{manifest}"
             failed ||= manifest.start_with?("out of date")
           end

@@ -4,14 +4,10 @@ module AsMinimizer
   class Railtie < Rails::Railtie
     config.as_minimizer = ActiveSupport::OrderedOptions.new
 
-    # config.as_minimizer.unroll_callbacks = true   (e.g. config/environments/production.rb)
-    # config.as_minimizer.source_dir = "tmp/rails_minify/callbacks"  # write the generated methods out
     initializer "as_minimizer" do |app|
-      options = app.config.as_minimizer
-      next unless options.unroll_callbacks
+      next unless app.config.as_minimizer.unroll_callbacks
 
-      AsMinimizer::Unroller.source_dir = app.root.join(options.source_dir) if options.source_dir
-      AsMinimizer::Unroller.install!
+      $stderr.puts "activesupport-minimizer: config.as_minimizer.unroll_callbacks was removed (it made nothing faster in production); delete the setting."
     end
 
     rake_tasks do

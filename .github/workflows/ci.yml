@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        gem: [activerecord-minimizer, activesupport-minimizer, actionpack-minimizer, rails-minify, rubocop-minify]
+        gem: [activerecord-minimizer, activesupport-minimizer, rails-minify, rubocop-minify]
         ruby: ["3.4", "4.0"]
         gemfile: [Gemfile]
         include:
