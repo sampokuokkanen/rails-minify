@@ -5,14 +5,14 @@ configuration checks, and checks for callback problems, for Rails apps. One repo
 
 | gem | what it does |
 |---|---|
-| [rails-minify](rails-minify) | Strict mode through activerecord-minimizer; `minify:check` for callback problems, `minify:doctor` for production configuration, SQL profiling from production traffic. Experimental patches for parts of Rails and common gems that redo work on every request. Start here. |
-| [activerecord-minimizer](activerecord-minimizer) | Only readers and writers per column (strict mode removes the other 19 attribute methods). Experimental: call sites compiled to what the removed methods stood for, smaller records. |
-| [activesupport-minimizer](activesupport-minimizer) | Callback checks: missing targets, long chains, callbacks that save their own record. Experimental: callback chains as one generated method per chain. |
-| [actionpack-minimizer](actionpack-minimizer) | Optional and experimental: route helpers as string interpolation; `render` and `link_to` in templates without their option-hash machinery. |
+| [rails-minify](rails-minify) | Strict mode through activerecord-minimizer; `minify:check` for callback problems, `minify:doctor` for production configuration, SQL profiling and A/B from production traffic. Start here. |
+| [activerecord-minimizer](activerecord-minimizer) | Only readers and writers per column (strict mode removes the other 19 attribute methods). |
+| [activesupport-minimizer](activesupport-minimizer) | Callback checks: missing targets, long chains, callbacks that save their own record. |
 | [rubocop-minify](rubocop-minify) | RuboCop cop and ERB fixer that rewrite calls to the methods strict mode removes. |
 
-Most of what's here was built as per-call speedups. In production they made
-no measurable difference, so they're experimental now and off by default;
+Most of what was here before was built as per-call speedups: compiled call
+sites, unrolled callbacks, route helpers, patches. In production they made no
+measurable difference, so they're gone;
 [rails-minify's README](rails-minify#what-paid-off-in-production) has the
 numbers.
 

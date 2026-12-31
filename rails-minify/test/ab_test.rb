@@ -12,15 +12,15 @@ class ABTest < Minitest::Test
 
   def test_group_b_gets_its_configuration_and_both_a_log_tag
     b = config
-    b.rails_minify.ab = ->(c) { c.ar_minimizer.small_records = true }
+    b.rails_minify.ab = ->(c) { c.ar_minimizer.slim = true }
     RailsMinify::Railtie.apply_ab(b, group: "B")
-    assert_equal true, b.ar_minimizer.small_records
+    assert_equal true, b.ar_minimizer.slim
     assert_equal [:request_id, "minify:B"], b.log_tags
 
     a = config
-    a.rails_minify.ab = ->(c) { c.ar_minimizer.small_records = true }
+    a.rails_minify.ab = ->(c) { c.ar_minimizer.slim = true }
     RailsMinify::Railtie.apply_ab(a, group: "A")
-    assert_nil a.ar_minimizer.small_records
+    assert_nil a.ar_minimizer.slim
     assert_equal [:request_id, "minify:A"], a.log_tags
   end
 

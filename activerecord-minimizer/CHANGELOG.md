@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (unreleased)
+
+- Only strict mode is left, with its keep list, profile and manifest. Removed what made nothing faster in production: compiled call sites (`config.ar_minimizer.load_time`, `.views`, `.guards`, `ar_minimizer:build`), small records (`.small_records`) and the census. Turning a removed option on prints a warning. Prism and require-hooks are no longer dependencies.
+- Its modules are put into `ActiveRecord::Base` once, as Active Record loads, and do nothing until strict mode is on. (RuBEAM, which compiles Ruby ahead, needs that.)
+- Models are ready sooner: 60 models of 25 columns in 48 ms instead of 65 (Ruby 4.0).
+- The manifest no longer lists associations and scopes, which only the compiler read. One written by 0.3 still loads, but `ar_minimizer:manifest:check` asks for a new one.
+
 ## 0.3.0 (2026-11-05)
 
 - Removed `config.ar_minimizer.enums` (`ArMinimizer::Enums`). It made enum predicates faster in a benchmark but changed nothing measurable in production, and it no longer worked on Rails main. Setting it does nothing now. `ar_minimizer:census` no longer counts enum methods.

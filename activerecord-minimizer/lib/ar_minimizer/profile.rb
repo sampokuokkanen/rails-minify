@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "fileutils"
+
 module ArMinimizer
   # Counts calls that take Slim's slow path (method_missing), per
   # Model#method, and writes them out at exit, one file per process. With
@@ -18,10 +20,6 @@ module ArMinimizer
         @dir = dir.to_s
         @tally = Hash.new(0)
         @mutex = Mutex.new
-        # Counter must sit in front of Slim::Record (inert while Slim is off),
-        # which resolves aliases without calling super.
-        ActiveRecord::Base.prepend(Slim::Record) unless ActiveRecord::Base < Slim::Record
-        ActiveRecord::Base.prepend(Counter) unless ActiveRecord::Base < Counter
         at_exit { write }
       end
 
@@ -49,13 +47,6 @@ module ArMinimizer
             sum[name] += Integer(n)
           end
         end.sort_by { |name, n| [-n, name] }
-      end
-    end
-
-    module Counter
-      def attribute_missing(match, ...)
-        Profile.count(self.class, match.proxy_target.sub("attribute", match.attr_name))
-        super
       end
     end
   end

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0 (unreleased)
+
+- Requires activerecord-minimizer 0.4 and activesupport-minimizer 0.3, which removed what made nothing faster in production.
+- Removed `config.rails_minify.patches` and `minify:census` for the same reason, and actionpack-minimizer from this repository: take the gem out of your Gemfile, and its `config.ap_minimizer` settings out of your configuration.
+- Loads on Rubies without `RubyVM` (RuBEAM).
+
 ## 0.4.0 (2026-11-05)
 
 - Requires activerecord-minimizer 0.3.

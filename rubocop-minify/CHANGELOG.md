@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5 (unreleased)
+
+- Works with activerecord-minimizer 0.4.
+
 ## 0.1.4 (2026-11-05)
 
 - Works with activerecord-minimizer 0.3 (`>= 0.1, < 0.4`), so an app can take rails-minify 0.4.

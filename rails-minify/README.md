@@ -12,9 +12,8 @@ config.ar_minimizer.slim = true # strict mode
 ```
 
 Set strict mode in every environment, so a call to a method it removed fails
-while you work and in CI rather than in production. Everything else is
-[experimental](#experimental) and off unless you set it. Ruby 3.4+, Rails 8.0,
-8.1 and main.
+while you work and in CI rather than in production. The profiling below is off
+unless you set it. Ruby 3.4+, Rails 8.0, 8.1 and main.
 
 ## Strict mode
 
@@ -90,8 +89,8 @@ RSS about 25 MB less, the same CPU time per page.
     reported once, with the classes that inherit it;
   * model callbacks that call `save`, `update`, `touch`, ... on the record
     they run for, which runs the chain again;
-  * an out-of-date manifest, when there is one (only the experimental
-    compiling parts use it).
+  * an out-of-date manifest, when there is one (rubocop-minify rewrites
+    calls by it).
 
   ```ruby
   config.rails_minify.callback_limit = 8
@@ -180,23 +179,23 @@ No production result yet.
 
 ## What paid off in production
 
-Each gem's README has benchmark numbers. In production, on
+In production, on
 [Japan Voyage](https://japanvoyage.jp) (Falcon, 6 workers, ZJIT, SQLite),
 each part ran for an hour on half the workers while the other half ran
 without it, under the same traffic (about 5,000 requests per half):
 
-| part | in production | in 0.2.0 |
+| part | in production | now |
 |---|---|---|
-| ZJIT after boot | HTML p50/p90/p99 75/131/231 → 70/126/208 ms, ~25 MB less per worker (an hour before against an hour after) | on with `enabled` (production, Ruby 4.1+); now Rails' `config.zjit` |
-| enums | the same medians; that hour's lower mean and p99 came from a few slow requests, as it changes no allocations on these pages | on with `enabled`; removed since (no measured gain, and it broke on Rails main) |
-| strict | the same latency and memory; no calls to a removed method | on with `enabled`, so production runs what the tests run |
-| small records | no difference (tens of records per request) | experimental |
-| route helpers | no difference in view time | experimental |
-| views (`render`/`link_to`) | no difference in view time | experimental |
-| compiled call sites in views | ~22 MB more per worker, no faster | experimental |
-| compiled call sites at load time | ~12% more CPU per request (not reproduced locally) | experimental |
-| callbacks | no faster, ~20 MB more per worker | experimental |
-| patches | no difference (view time 25.3 vs 26.8 ms) | experimental |
+| ZJIT after boot | HTML p50/p90/p99 75/131/231 → 70/126/208 ms, ~25 MB less per worker (an hour before against an hour after) | Rails' `config.zjit` |
+| enums | the same medians; that hour's lower mean and p99 came from a few slow requests, as it changes no allocations on these pages | removed |
+| strict | the same latency and memory; no calls to a removed method | here |
+| small records | no difference (tens of records per request) | removed |
+| route helpers | no difference in view time | removed |
+| views (`render`/`link_to`) | no difference in view time | removed |
+| compiled call sites in views | ~22 MB more per worker, no faster | removed |
+| compiled call sites at load time | ~12% more CPU per request (not reproduced locally) | removed |
+| callbacks | no faster, ~20 MB more per worker | removed |
+| patches | no difference (view time 25.3 vs 26.8 ms) | removed |
 
 ZJIT after boot is the one part with a clear effect, and it is in Rails now.
 Japan Voyage runs strict mode and Rails' `config.zjit`.
@@ -222,7 +221,7 @@ mixes the change up with the traffic; this doesn't.
 
 ```ruby
 # config/environments/production.rb: group B's change (any configuration)
-config.rails_minify.ab = ->(config) { config.ar_minimizer.small_records = true }
+config.rails_minify.ab = ->(config) { config.ar_minimizer.slim = true }
 ```
 
 ```ruby
@@ -262,59 +261,6 @@ CMD ["bundle", "exec", "rails-minify-ab", "falcon", "host", "config/falcon.rb"]
 Tried with Falcon only so far; Puma would need each cluster to bind with
 `SO_REUSEPORT`. An hour shows a large difference; run another before believing a small
 one.
-
-## Experimental
-
-Each was faster in benchmarks and made no measurable difference in
-production (above). They still work, each turned on by its own setting:
-
-| part | setting | gem |
-|---|---|---|
-| small records: no Hashes for records that never fill them (-22% per record) | `config.ar_minimizer.small_records` | activerecord-minimizer |
-| call sites compiled to what removed methods stood for | `config.ar_minimizer.views`, `.load_time` | activerecord-minimizer |
-| callback chains as generated methods (`valid?` -33..45%) | `config.as_minimizer.unroll_callbacks` | activesupport-minimizer |
-| route helpers as interpolation (3-14x) | `config.ap_minimizer.route_helpers` | actionpack-minimizer |
-| `render`/`link_to` without their machinery (2x per page of partials) | `config.ap_minimizer.views` | actionpack-minimizer |
-| patches | `config.rails_minify.patches` | rails-minify |
-
-actionpack-minimizer is no longer a dependency: add `gem "actionpack-minimizer"`
-to use it. `bin/rails minify:census` shows how much of the app the compiling
-parts cover, and why the rest isn't (actionpack-minimizer's part when it's
-installed).
-
-### Patches
-
-For parts of Rails and common gems that redo work on every request. Off
-unless `config.rails_minify.patches` is set: `true` for all of them, or a
-list (`[:omniauth]`). In production they made no difference in view time;
-each is on its way upstream.
-
-* `:action_text_plain_text`: `ActionText::Content#to_plain_text` parses the
-  HTML with Nokogiri, and looks up every attachment's record, on every call.
-  It's computed once per distinct HTML (cache capped at 8 MB of HTML).
-  Attachments that are Active Storage blobs, remote images or inline content
-  are cached too: a blob without a caption contributes its filename, which a
-  hit checks in one query (renamed or deleted: computed again). Other
-  attachables aren't cached. In [Japan Voyage](https://japanvoyage.jp), 13% of all allocations on its
-  pages came from it, and guides with images another 4.5%.
-* `:request_host`: `ActionDispatch::Request#host` runs a regexp substitution
-  on every call, port or not, and Rails reads it several times per request.
-  rails/rails#59104 (Rails 8.2) for 8.1: no substitution without a port, and
-  the host kept while the raw host is the same String. Not installed on 8.2.
-* `:omniauth`: every OmniAuth strategy middleware dups itself and its
-  options on every request before looking at the path. Requests that can't
-  be OmniAuth's go straight to the app. Only when that's certain up front:
-  a session is present, not in test mode, no `other_phase` or callable
-  paths, and the strategy doesn't override how paths are matched. Not
-  installed when OmniAuth already does this itself (it then has a public
-  `Strategy#passthrough?`, as in the version proposed upstream).
-
-### Allocations
-
-Japan Voyage, 132 production pages, with everything on (strict mode after
-rubocop-minify's rewrites, all patches): identical HTML, and
-1,561,283 → 1,224,141 allocations per pass (−21.6%). The machine was too
-loaded for wall-clock times to mean much.
 
 ## Things found that are app config
 

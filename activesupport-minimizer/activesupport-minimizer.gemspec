@@ -6,9 +6,9 @@ Gem::Specification.new do |spec|
   spec.name = "activesupport-minimizer"
   spec.version = AsMinimizer::VERSION
   spec.authors = ["Sampo Kuokkanen"]
-  spec.summary = "Run ActiveSupport callback chains (controllers, models, validations, jobs) as generated methods"
+  spec.summary = "Checks for problems in Rails callbacks: missing targets, long chains, callbacks that save again"
   spec.license = "MIT"
-  spec.description = "Runs ActiveSupport::Callbacks chains (controller filters, model and validation callbacks, Active Job callbacks) as one generated method per chain instead of the filter and lambda objects Rails walks on every run."
+  spec.description = "Finds callbacks (controllers, models, validations, jobs) naming methods that do not exist, chains with too many of the app's own callbacks, and model callbacks that save their own record."
   spec.homepage = "https://github.com/sampokuokkanen/rails-minify/tree/main/activesupport-minimizer"
   spec.metadata = {
     "source_code_uri" => "https://github.com/sampokuokkanen/rails-minify/tree/main/activesupport-minimizer",

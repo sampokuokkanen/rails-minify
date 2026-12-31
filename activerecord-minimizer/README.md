@@ -56,108 +56,35 @@ first call to one generates it on that model.
 Turn `slim` on in development and tests as well as production: the
 errors then show up while you work and in CI. Slim follows code reloads.
 
-## Experimental
+## Manifest
 
-Each is off unless set. They are faster per call in benchmarks, but made no
-measurable difference on a production app (see [Numbers](#numbers)), and the
-compiling parts cost memory in every worker.
-
-### Compiling call sites
-
-Calls whose receiver is known to be a record of a model with that column are
-compiled to what the generated method would have done:
-
-```ruby
-# what you write                       # what runs
-user.name_changed?                     user.attribute_changed?(-"name")
-user.active?                           (!!user.active)
-user.age?                              ((user.age || 0) != 0)
-user.name?                             (!user.name.blank?)
-```
-
-`name?` compiles by column type, to what `query_attribute` works out to for
-those values; enums, time zone aware datetimes, `encrypts`, `serialize` and
-`normalizes` columns keep `query_attribute(:name)`. The receiver's type comes
-from the code (Prism) and the manifest: `self` inside a model or a concern it
-includes, locals and instance variables assigned from `Model.find`, `.new`,
-`.create`, finders and scopes, associations, and block parameters of
-relations. A receiver that may be nil gets a nil check instead
-(`nil == user ? user.name? : ...`). Calls whose receiver isn't known are left
-as written; `config.ar_minimizer.guards = true` compiles them too, behind a
-class check.
-
-Where it compiles:
-
-* **Load time** (`config.ar_minimizer.load_time = true`) compiles `app/` and
-  `lib/` as Ruby loads them, through require-hooks, so bootsnap caches the
-  compiled iseqs. Source files stay untouched and no database is needed.
-* **Views** (`config.ar_minimizer.views = true`) compiles each template's Ruby
-  as Action View compiles it (any handler: ERB, Herb, ...).
-* **Build** (`RAILS_ENV=production bin/rails ar_minimizer:build`) rewrites
-  `app/` and `lib/` in place instead, like explode_sqlite. Production only (or
-  `FORCE=1`); `DRY_RUN=1` previews.
-
-All three read the **manifest** (strict mode doesn't need one), `config/ar_minimizer.json`, written by
-`bin/rails ar_minimizer:manifest`: per model its columns and their query kind,
-the attribute method patterns, hand-written methods, superclass, app modules,
-associations, scopes, and names it defines another way (an enum predicate
-with the same name as another model's column). Commit it like
-`db/schema.rb`; `bin/rails ar_minimizer:manifest:check` fails CI when it's
-stale, and an eager-loading boot logs an error if it is.
-
-Never compiled: methods any model defines by hand, names used as columns,
-primary key methods, `defined?(...)`, calls with blocks, heredoc arguments.
-
-### More
-
-* **Small records** (`config.ar_minimizer.small_records = true`). A loaded
-  record owns two Hashes most records never put anything in, 160 bytes each:
-  the association cache and the attribute set's Attribute objects. Both start
-  as one shared frozen empty Hash and get their own on the first insert. A
-  read-only record goes from 1,480 to 1,160 bytes (23 columns), at the same
-  speed. Only worth it on pages that load thousands of records. Destroyed and frozen records still raise on writes.
-* **Census** (`ArMinimizer::Census`, run by rails-minify's
-  `bin/rails minify:census`): how many call sites compile, and why the others
-  don't.
+`bin/rails ar_minimizer:manifest` writes `config/ar_minimizer.json`: per
+model its columns, attribute method patterns, hand-written methods, superclass
+and app modules, and names it defines another way (an enum predicate with the
+same name as another model's column). rubocop-minify rewrites calls by it,
+without loading the app or its database. Strict mode itself doesn't read it.
+Commit it like `db/schema.rb`; `bin/rails ar_minimizer:manifest:check` fails CI
+when it's stale.
 
 ## Numbers
 
-Rails 8.1, Ruby 4.0, M-series Mac. `bench/calls.rb`, ns per call:
+60 models of 25 columns, Rails 8.1, Ruby 4.0, M-series Mac: defining their
+attribute methods takes 48 ms instead of 119 (`bench/memory.rb` measures the
+memory too).
 
-| call                   | stock | compiled | stock (YJIT) | compiled (YJIT) |
-|------------------------|------:|---------:|-------------:|----------------:|
-| `name?` (string)       |  1050 |      548 |          565 |             328 |
-| `age?` (integer)       |   843 |      380 |          464 |             212 |
-| `active?` (boolean)    |   535 |      380 |          283 |             214 |
-| `name_changed?`        |   768 |      718 |          405 |             327 |
-
-(Measured with the class guard; calls on known receivers skip it.)
-
-On [Japan Voyage](https://japanvoyage.jp) (191 models, 2009 columns):
+On [Japan Voyage](https://japanvoyage.jp) (191 models, 2009 columns), with 0.1:
 
 * Generated attribute methods at boot: 44,835 → about 4,500. Memory used by
   `define_attribute_methods`: 16.4 → about 6 MB; time 374 → about 225 ms.
 * Test suite (4317 runs) in strict mode, after rubocop-minify's rewrites and
   with a 41-line keep list: the same results as the untouched app.
-
-In production there (Falcon, 6 workers, half the workers with a part and half
-without, the same traffic for an hour, October 2026):
-
-| part | result |
-|---|---|
-| strict mode | no call to a removed method; the same latency and memory |
-| small records | no difference: tens of records per request |
-| compiling in views | no faster, ~22 MB more per worker |
-| compiling at load time | ~12% more CPU per request, not reproduced locally; measured before the app was preloaded, so worth measuring again |
+* In production, half the workers with it and half without: no call to a
+  removed method; the same latency and memory.
 
 ## Requirements and caveats
 
 * Ruby 3.4+, Rails 8.0, 8.1 and main (`rake test:rails`).
 * It overrides `define_attribute_method_pattern` and the instance
   `attribute_method?`, both private, and calls nodoc `_has_attribute?`.
-* A stale manifest can compile a call to a method added by hand since: keep
-  `ar_minimizer:manifest:check` in CI.
 * Methods generated lazily (`strict = false`) after a server forks are per
   worker; list hot ones in the keep file to generate them at boot.
-* Error highlighting in compiled views can point at the wrong column. Line
-  numbers are right.
