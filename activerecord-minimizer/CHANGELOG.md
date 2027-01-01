@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2027-01-01)
 
 - Only strict mode is left, with its keep list, profile and manifest. Removed what made nothing faster in production: compiled call sites (`config.ar_minimizer.load_time`, `.views`, `.guards`, `ar_minimizer:build`), small records (`.small_records`) and the census. Turning a removed option on prints a warning. Prism and require-hooks are no longer dependencies.
 - Its modules are put into `ActiveRecord::Base` once, as Active Record loads, and do nothing until strict mode is on. (RuBEAM, which compiles Ruby ahead, needs that.)

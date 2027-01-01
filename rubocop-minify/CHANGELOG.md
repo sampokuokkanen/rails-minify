@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.5 (unreleased)
+## 0.1.5 (2027-01-01)
 
 - Works with activerecord-minimizer 0.4.
 

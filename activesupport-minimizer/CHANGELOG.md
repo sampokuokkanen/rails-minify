@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2027-01-01)
 
 - Removed unrolled callbacks (`config.as_minimizer.unroll_callbacks`, `.source_dir`) and their census: no faster in production, about 20 MB more per worker. The checks are as they were. Turning the option on prints a warning.
 
